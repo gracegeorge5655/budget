@@ -1,0 +1,940 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Personal budget dashboard powered by Google Sheets" />
+  <title>Personal Budget Dashboard</title>
+  <style>
+    :root {
+      --page-bg: #f4f5f6;
+      --card-bg: #ffffff;
+      --nav-bg: #f4f5f6;
+      --text: #202529;
+      --muted: #4f5960;
+      --line: #d9dddf;
+      --blue: #0578bf;
+      --green: #2dbc57;
+      --shadow: 0 5px 10px rgba(0,0,0,.12);
+      --radius: 24px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: var(--page-bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      padding: 22px 14px;
+    }
+
+    .app {
+      width: min(100%, 700px);
+      min-height: calc(100vh - 44px);
+      margin: 0 auto;
+      background: var(--card-bg);
+      border-radius: 28px;
+      padding: 28px 28px 34px;
+    }
+
+    .main-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0;
+      background: var(--nav-bg);
+      border-radius: 15px;
+      padding: 7px;
+      margin-bottom: 34px;
+    }
+
+    .main-tab {
+      border: 0;
+      background: transparent;
+      border-radius: 12px;
+      min-height: 68px;
+      font-size: clamp(22px, 4.4vw, 31px);
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      transition: .18s ease;
+    }
+
+    .main-tab.active {
+      background: #fff;
+      box-shadow: var(--shadow);
+    }
+
+    .tab-icon {
+      font-size: .95em;
+      line-height: 1;
+      color: #003e73;
+    }
+
+    .summary-icon {
+      width: 29px;
+      height: 29px;
+      border-radius: 50%;
+      background:
+        conic-gradient(#202529 0 24%, transparent 24% 27%, #202529 27% 49%, transparent 49% 52%, #202529 52% 74%, transparent 74% 77%, #202529 77% 100%);
+      position: relative;
+      flex: 0 0 auto;
+    }
+
+    .summary-icon::after {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      background: #fff;
+      border-radius: 50%;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; }
+
+    /* Summary */
+    .chart-wrap {
+      display: grid;
+      place-items: center;
+      margin: 12px auto 36px;
+    }
+
+    .donut {
+      width: min(56vw, 330px);
+      aspect-ratio: 1;
+      position: relative;
+    }
+
+    .donut svg {
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+      overflow: visible;
+    }
+
+    .donut-track,
+    .donut-segment {
+      fill: none;
+      stroke-width: 14;
+    }
+
+    .donut-track { stroke: #d5dadd; }
+
+    .donut-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    .donut-center .label {
+      font-size: clamp(19px, 4.1vw, 31px);
+      color: var(--muted);
+      text-transform: uppercase;
+      line-height: 1.1;
+      letter-spacing: .01em;
+    }
+
+    .donut-center .income {
+      font-size: clamp(27px, 5.6vw, 43px);
+      line-height: 1.12;
+      font-weight: 750;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .donut-center .metric-total {
+      margin-top: 7px;
+      font-size: clamp(12px, 2.4vw, 17px);
+      color: #7a8388;
+      font-weight: 600;
+    }
+
+    .metric-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      align-items: end;
+      margin: 0 0 6px;
+    }
+
+    .metric-tab {
+      border: 0;
+      border-bottom: 5px solid var(--line);
+      background: transparent;
+      padding: 0 4px 13px;
+      font-size: clamp(18px, 3.5vw, 25px);
+      color: var(--muted);
+      cursor: pointer;
+      text-transform: uppercase;
+    }
+
+    .metric-tab.active {
+      font-weight: 750;
+      border-bottom-color: var(--active-accent, #465157);
+    }
+
+    .budget-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+
+    .budget-row {
+      min-height: 76px;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 15px;
+      border-bottom: 1px solid var(--line);
+      padding: 8px 18px;
+    }
+
+    .budget-row:last-child { border-bottom: 0; }
+
+    .category {
+      font-size: clamp(18px, 3.5vw, 24px);
+      font-weight: 750;
+      overflow-wrap: anywhere;
+    }
+
+    .amount-wrap {
+      text-align: right;
+      white-space: nowrap;
+      color: var(--muted);
+      font-size: clamp(18px, 3.4vw, 23px);
+    }
+
+    .percent {
+      margin-left: 18px;
+      display: inline-block;
+      min-width: 54px;
+    }
+
+    .positive {
+      color: var(--green) !important;
+    }
+
+    /* Transactions */
+    .transactions-head {
+      margin-top: 0;
+      display: flex;
+      justify-content: center;
+      border-bottom: 1px solid var(--line);
+      margin-bottom: 22px;
+    }
+
+    .tracked-only {
+      font-size: clamp(18px, 3.5vw, 24px);
+      color: var(--blue);
+      font-weight: 750;
+      padding: 10px 34px 15px;
+      position: relative;
+    }
+
+    .tracked-only::after {
+      content: "";
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: -2px;
+      height: 4px;
+      border-radius: 4px;
+      background: var(--blue);
+    }
+
+    .search-box {
+      height: 58px;
+      border-radius: 9px;
+      background: #f4f5f6;
+      display: flex;
+      align-items: center;
+      gap: 15px;
+      padding: 0 18px;
+      margin-bottom: 24px;
+    }
+
+    .search-icon {
+      width: 21px;
+      height: 21px;
+      border: 5px solid #b8c0c5;
+      border-radius: 50%;
+      position: relative;
+      flex: 0 0 auto;
+    }
+
+    .search-icon::after {
+      content: "";
+      position: absolute;
+      width: 11px;
+      height: 5px;
+      border-radius: 3px;
+      background: #b8c0c5;
+      transform: rotate(45deg);
+      right: -9px;
+      bottom: -6px;
+    }
+
+    .search-box input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      outline: 0;
+      background: transparent;
+      font-size: clamp(17px, 3.2vw, 22px);
+      color: var(--text);
+    }
+
+    .month-heading {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      min-height: 58px;
+      padding: 0 14px 12px;
+      font-size: clamp(20px, 3.8vw, 26px);
+      font-weight: 750;
+      color: var(--muted);
+      border-bottom: 1px solid #eceeef;
+    }
+
+    .month-dot {
+      width: 43px;
+      height: 43px;
+      border: 1.5px solid #89939a;
+      border-radius: 50%;
+      flex: 0 0 auto;
+    }
+
+    .transaction-list { margin-top: 0; }
+
+    .transaction-row {
+      display: grid;
+      grid-template-columns: 82px minmax(0, 1fr) auto;
+      gap: 16px;
+      min-height: 126px;
+      align-items: center;
+    }
+
+    .date-badge {
+      width: 66px;
+      height: 66px;
+      border: 3px solid #bcc4c8;
+      border-radius: 50%;
+      color: #b3bbc0;
+      font-weight: 750;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      line-height: 1.05;
+      font-size: 17px;
+    }
+
+    .transaction-main {
+      align-self: stretch;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      border-bottom: 1px solid #eceeef;
+      min-width: 0;
+    }
+
+    .transaction-name {
+      font-size: clamp(20px, 3.7vw, 26px);
+      line-height: 1.08;
+      font-weight: 750;
+      overflow-wrap: anywhere;
+    }
+
+    .transaction-category {
+      margin-top: 13px;
+      color: var(--blue);
+      font-size: clamp(17px, 3vw, 21px);
+      font-weight: 700;
+    }
+
+    .transaction-amount {
+      align-self: stretch;
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      border-bottom: 1px solid #eceeef;
+      font-size: clamp(20px, 3.8vw, 27px);
+      font-weight: 750;
+      white-space: nowrap;
+      padding-left: 8px;
+    }
+
+    .empty-state,
+    .error-state {
+      padding: 38px 16px;
+      text-align: center;
+      color: #697278;
+      line-height: 1.5;
+    }
+
+    .error-state {
+      background: #fff6f4;
+      border: 1px solid #f4d7d1;
+      border-radius: 12px;
+      color: #8b4235;
+      margin-top: 18px;
+    }
+
+    .loading {
+      padding: 40px 0;
+      text-align: center;
+      color: #7a8388;
+    }
+
+    @media (max-width: 540px) {
+      body { padding: 0; }
+      .app {
+        min-height: 100vh;
+        border-radius: 0;
+        padding: 18px 14px 28px;
+      }
+      .main-tabs { margin-bottom: 26px; }
+      .main-tab { min-height: 58px; gap: 10px; }
+      .summary-icon { width: 23px; height: 23px; }
+      .summary-icon::after { inset: 6px; }
+      .budget-row { padding-left: 10px; padding-right: 10px; min-height: 66px; }
+      .percent { margin-left: 9px; min-width: 44px; }
+      .transaction-row {
+        grid-template-columns: 64px minmax(0, 1fr) auto;
+        gap: 10px;
+        min-height: 112px;
+      }
+      .date-badge {
+        width: 58px;
+        height: 58px;
+        font-size: 15px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <nav class="main-tabs" aria-label="Budget views">
+      <button class="main-tab active" data-view="summary" type="button">
+        <span class="summary-icon" aria-hidden="true"></span>
+        <span>Summary</span>
+      </button>
+      <button class="main-tab" data-view="transactions" type="button">
+        <span class="tab-icon" aria-hidden="true">$</span>
+        <span>Transactions</span>
+      </button>
+    </nav>
+
+    <section id="summaryView" class="view active">
+      <div id="summaryLoading" class="loading">Loading budget…</div>
+
+      <div id="summaryContent" hidden>
+        <div class="chart-wrap">
+          <div class="donut" aria-label="Budget donut chart">
+            <svg viewBox="0 0 240 240" role="img">
+              <circle class="donut-track" cx="120" cy="120" r="102"></circle>
+              <g id="donutSegments"></g>
+            </svg>
+            <div class="donut-center">
+              <div class="income" id="incomeTotal">$0</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="metric-tabs" aria-label="Budget metric">
+          <button class="metric-tab active" data-metric="planned" type="button">Planned</button>
+          <button class="metric-tab" data-metric="spent" type="button">Spent</button>
+          <button class="metric-tab" data-metric="remaining" type="button">Remaining</button>
+        </div>
+
+        <ul id="budgetList" class="budget-list"></ul>
+      </div>
+
+      <div id="summaryError" class="error-state" hidden></div>
+    </section>
+
+    <section id="transactionsView" class="view">
+      <div class="transactions-head">
+        <div class="tracked-only">Tracked</div>
+      </div>
+
+      <label class="search-box">
+        <span class="search-icon" aria-hidden="true"></span>
+        <input id="transactionSearch" type="search" placeholder="Search" autocomplete="off" />
+      </label>
+
+      <div id="transactionsLoading" class="loading">Loading transactions…</div>
+      <div id="transactionsContent" hidden>
+        <div class="month-heading">
+          <span class="month-dot" aria-hidden="true"></span>
+          <span id="monthLabel">Transactions</span>
+        </div>
+        <div id="transactionList" class="transaction-list"></div>
+      </div>
+      <div id="transactionsError" class="error-state" hidden></div>
+    </section>
+  </main>
+
+  <script>
+    /*
+      GitHub-ready single-file budget dashboard.
+
+      Data source:
+      https://docs.google.com/spreadsheets/d/1piIIBkfLCR3FYIMT3yBaQZIjH_l-X3Ygmv_6Q9BPEkQ/edit?usp=sharing
+
+      Summary / AI sheet:
+        A = Category
+        B = Planned
+        C = Spent
+        D = Remaining
+        F1 = Monthly income
+
+      Expenses sheet:
+        A = Date
+        B = Category
+        C = Description
+        D = Payment Method
+        E = Amount
+    */
+
+    const SHEET_ID = "1piIIBkfLCR3FYIMT3yBaQZIjH_l-X3Ygmv_6Q9BPEkQ";
+    const CSV_BASE = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=`;
+
+    const state = {
+      metric: "planned",
+      income: 0,
+      budgetRows: [],
+      transactions: []
+    };
+
+    // Unique category colors. If the sheet gains more categories,
+    // colors are generated dynamically and kept unique in this session.
+    const preferredColors = [
+      "#08A8E8", "#F0473D", "#FFA511", "#3EC85D", "#B84AA9",
+      "#12A89B", "#FF6254", "#E9B400", "#35B84F", "#6451B8",
+      "#6F95FF", "#F07F3C", "#1F9D8E", "#D14E72", "#7B8B2A",
+      "#9B59B6", "#19B5C5", "#E35D9A", "#8C6D46", "#4D8E63"
+    ];
+    const colorMap = new Map();
+
+    function colorForCategory(category, index) {
+      if (colorMap.has(category)) return colorMap.get(category);
+
+      let color;
+      if (index < preferredColors.length) {
+        color = preferredColors[index];
+      } else {
+        // Golden-angle hue stepping minimizes repeated/similar colors.
+        const hue = Math.round((index * 137.508) % 360);
+        color = `hsl(${hue} 68% 48%)`;
+      }
+      colorMap.set(category, color);
+      return color;
+    }
+
+    function parseCSV(text) {
+      const rows = [];
+      let row = [];
+      let cell = "";
+      let quoted = false;
+
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        const next = text[i + 1];
+
+        if (ch === '"') {
+          if (quoted && next === '"') {
+            cell += '"';
+            i++;
+          } else {
+            quoted = !quoted;
+          }
+        } else if (ch === "," && !quoted) {
+          row.push(cell);
+          cell = "";
+        } else if ((ch === "\n" || ch === "\r") && !quoted) {
+          if (ch === "\r" && next === "\n") i++;
+          row.push(cell);
+          if (row.some(v => String(v).trim() !== "")) rows.push(row);
+          row = [];
+          cell = "";
+        } else {
+          cell += ch;
+        }
+      }
+
+      row.push(cell);
+      if (row.some(v => String(v).trim() !== "")) rows.push(row);
+      return rows;
+    }
+
+    function cleanText(value) {
+      return String(value ?? "").replace(/\u200B/g, "").trim();
+    }
+
+    function moneyToNumber(value) {
+      if (typeof value === "number") return value;
+      const text = cleanText(value);
+      if (!text) return 0;
+
+      const isParenNegative = /^\(.*\)$/.test(text);
+      const normalized = text.replace(/[$,\s()]/g, "");
+      const parsed = Number(normalized);
+      if (!Number.isFinite(parsed)) return 0;
+      return isParenNegative ? -Math.abs(parsed) : parsed;
+    }
+
+    function formatMoney(value, {sign = false, decimals = 2} = {}) {
+      const number = Number(value) || 0;
+      const abs = Math.abs(number);
+      const formatted = abs.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals
+      });
+
+      if (number < 0) return `-${formatted}`;
+      if (sign && number > 0) return `+${formatted}`;
+      return formatted;
+    }
+
+    function formatIncome(value) {
+      const rounded = Math.round(value || 0);
+      return rounded.toLocaleString("en-US", {
+        style: "currency",
+        currency: "USD",
+        maximumFractionDigits: 0
+      });
+    }
+
+    async function fetchSheet(sheetName) {
+      const url = CSV_BASE + encodeURIComponent(sheetName);
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Could not load the "${sheetName}" sheet.`);
+      return parseCSV(await response.text());
+    }
+
+    function looksLikeHeader(row) {
+      const joined = row.map(cleanText).join(" ").toLowerCase();
+      return joined.includes("category") &&
+             (joined.includes("planned") || joined.includes("spent") || joined.includes("remaining"));
+    }
+
+    function parseBudget(rows) {
+      // F1 is cell index 5 in the first CSV row.
+      state.income = moneyToNumber(rows?.[0]?.[5]);
+
+      let startIndex = rows.findIndex(looksLikeHeader);
+      if (startIndex < 0) startIndex = 0;
+
+      const data = [];
+      for (let i = startIndex + 1; i < rows.length; i++) {
+        const row = rows[i];
+        const category = cleanText(row[0]);
+        if (!category) continue;
+
+        const planned = moneyToNumber(row[1]);
+        const spent = moneyToNumber(row[2]);
+        const remaining = moneyToNumber(row[3]);
+
+        // Skip decorative/title rows or completely blank metric rows.
+        if (![planned, spent, remaining].some(v => v !== 0) &&
+            /^(category|total|income)$/i.test(category)) continue;
+
+        data.push({ category, planned, spent, remaining });
+      }
+
+      state.budgetRows = data;
+      data.forEach((item, i) => colorForCategory(item.category, i));
+    }
+
+    function renderSummary() {
+      const metric = state.metric;
+      const activeColor = metric === "planned" ? "#49545A" :
+                          metric === "spent" ? "#2DBC57" : "#0578BF";
+
+      document.querySelectorAll(".metric-tab").forEach(btn => {
+        const active = btn.dataset.metric === metric;
+        btn.classList.toggle("active", active);
+        btn.style.setProperty("--active-accent", activeColor);
+      });
+
+      document.getElementById("incomeTotal").textContent = formatIncome(state.income);
+
+      renderDonut(metric);
+      renderBudgetList(metric);
+    }
+
+    function renderDonut(metric) {
+      const group = document.getElementById("donutSegments");
+      group.innerHTML = "";
+
+      const r = 102;
+      const circumference = 2 * Math.PI * r;
+
+      // Donut arcs cannot represent negative values, so overspent/negative
+      // "remaining" values are still shown numerically in the list but are
+      // treated as zero-length arcs in the donut.
+      const values = state.budgetRows.map(row => Math.max(0, Number(row[metric]) || 0));
+      const positiveTotal = values.reduce((a, b) => a + b, 0);
+
+      // Use income as the ring's 100% reference. If a metric exceeds income,
+      // scale category arcs proportionally to fill the ring instead of overflowing.
+      const base = Math.max(state.income, positiveTotal, 1);
+
+      let offset = 0;
+      state.budgetRows.forEach((row, index) => {
+        const value = values[index];
+        if (value <= 0) return;
+
+        const fraction = value / base;
+        const length = fraction * circumference;
+
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("class", "donut-segment");
+        circle.setAttribute("cx", "120");
+        circle.setAttribute("cy", "120");
+        circle.setAttribute("r", String(r));
+        circle.setAttribute("stroke", colorForCategory(row.category, index));
+        circle.setAttribute("stroke-dasharray", `${length} ${circumference - length}`);
+        circle.setAttribute("stroke-dashoffset", String(-offset));
+        circle.setAttribute("stroke-linecap", "butt");
+        group.appendChild(circle);
+
+        offset += length;
+      });
+    }
+
+    function renderBudgetList(metric) {
+      const list = document.getElementById("budgetList");
+      list.innerHTML = "";
+
+      state.budgetRows.forEach((row, index) => {
+        const value = Number(row[metric]) || 0;
+        const li = document.createElement("li");
+        li.className = "budget-row";
+
+        const cat = document.createElement("div");
+        cat.className = "category";
+        cat.textContent = row.category;
+        cat.style.color = colorForCategory(row.category, index);
+
+        const amount = document.createElement("div");
+        amount.className = "amount-wrap";
+
+        // Screenshot behavior: spent credits/positive values are green.
+        if (metric === "spent" && value > 0) amount.classList.add("positive");
+
+        const amountText = document.createElement("span");
+        amountText.textContent = formatMoney(value, { sign: metric === "spent" && value > 0 });
+
+        amount.appendChild(amountText);
+
+        if (metric === "planned") {
+          const pct = state.income ? Math.round((value / state.income) * 100) : 0;
+          const pctEl = document.createElement("span");
+          pctEl.className = "percent";
+          pctEl.textContent = `(${pct}%)`;
+          amount.appendChild(pctEl);
+        }
+
+        li.append(cat, amount);
+        list.appendChild(li);
+      });
+    }
+
+    function parseDate(value) {
+      const text = cleanText(value);
+      if (!text) return null;
+
+      const parts = text.split(/[\/\-]/).map(Number);
+      if (parts.length >= 3 && parts.every(n => Number.isFinite(n))) {
+        let [m, d, y] = parts;
+        if (y < 100) y += 2000;
+        return new Date(y, m - 1, d);
+      }
+
+      const date = new Date(text);
+      return Number.isNaN(date.getTime()) ? null : date;
+    }
+
+    function parseTransactions(rows) {
+      // Expenses sheet structure is:
+      // A Date, B Category, C Description, D Payment Method, E Amount.
+      let startIndex = rows.findIndex(row => {
+        const a = cleanText(row[0]).toLowerCase();
+        const b = cleanText(row[1]).toLowerCase();
+        const e = cleanText(row[4]).toLowerCase();
+        return a === "date" && b === "category" && e === "amount";
+      });
+      if (startIndex < 0) startIndex = 0;
+
+      let lastValidDate = null;
+      const tx = [];
+
+      for (let i = startIndex + 1; i < rows.length; i++) {
+        const row = rows[i];
+        const rawDate = cleanText(row[0]);
+        const category = cleanText(row[1]);
+        const description = cleanText(row[2]);
+        const paymentMethod = cleanText(row[3]);
+        const rawAmount = cleanText(row[4]);
+
+        if (!category && !description && !paymentMethod && !rawAmount) continue;
+        if (!rawAmount) continue;
+
+        const date = parseDate(rawDate) || lastValidDate;
+        if (parseDate(rawDate)) lastValidDate = parseDate(rawDate);
+
+        const amount = moneyToNumber(rawAmount);
+        const displayName = description || paymentMethod || category || "Transaction";
+
+        tx.push({
+          date,
+          category: category || "Uncategorized",
+          description,
+          paymentMethod,
+          amount,
+          displayName
+        });
+      }
+
+      // Most recent transactions first, while preserving sheet order for same-day/undated rows.
+      state.transactions = tx.reverse();
+    }
+
+    function monthNameFromTransactions(items) {
+      const dated = items.find(item => item.date);
+      if (!dated) return "Transactions";
+      return dated.date.toLocaleDateString("en-US", { month: "long" });
+    }
+
+    function dateBadgeHTML(date) {
+      if (!date) return `<span>—</span>`;
+      const month = date.toLocaleDateString("en-US", { month: "short" });
+      const day = String(date.getDate()).padStart(2, "0");
+      return `<span>${month}<br>${day}</span>`;
+    }
+
+    function renderTransactions() {
+      const query = document.getElementById("transactionSearch").value.trim().toLowerCase();
+      const items = state.transactions.filter(item => {
+        if (!query) return true;
+        return [
+          item.displayName,
+          item.category,
+          item.paymentMethod,
+          formatMoney(item.amount, { sign: item.amount > 0 })
+        ].some(v => String(v).toLowerCase().includes(query));
+      });
+
+      document.getElementById("monthLabel").textContent = monthNameFromTransactions(state.transactions);
+
+      const list = document.getElementById("transactionList");
+      list.innerHTML = "";
+
+      if (!items.length) {
+        list.innerHTML = `<div class="empty-state">No tracked transactions match your search.</div>`;
+        return;
+      }
+
+      items.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "transaction-row";
+
+        const date = document.createElement("div");
+        date.className = "date-badge";
+        date.innerHTML = dateBadgeHTML(item.date);
+
+        const main = document.createElement("div");
+        main.className = "transaction-main";
+
+        const name = document.createElement("div");
+        name.className = "transaction-name";
+        name.textContent = item.displayName;
+
+        const category = document.createElement("div");
+        category.className = "transaction-category";
+        category.textContent = item.category;
+
+        main.append(name, category);
+
+        const amount = document.createElement("div");
+        amount.className = "transaction-amount";
+        amount.textContent = formatMoney(item.amount, { sign: item.amount > 0 });
+        if (item.amount > 0) amount.classList.add("positive");
+
+        row.append(date, main, amount);
+        list.appendChild(row);
+      });
+    }
+
+    function showError(which, error) {
+      const loading = document.getElementById(`${which}Loading`);
+      const content = document.getElementById(`${which}Content`);
+      const errorBox = document.getElementById(`${which}Error`);
+
+      loading.hidden = true;
+      content.hidden = true;
+      errorBox.hidden = false;
+      errorBox.textContent =
+        `${error.message || "Unable to load data."} Make sure the Google Sheet is shared publicly as “Anyone with the link can view.”`;
+    }
+
+    async function init() {
+      // Main navigation
+      document.querySelectorAll(".main-tab").forEach(button => {
+        button.addEventListener("click", () => {
+          document.querySelectorAll(".main-tab").forEach(b => b.classList.remove("active"));
+          button.classList.add("active");
+
+          document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+          document.getElementById(button.dataset.view + "View").classList.add("active");
+        });
+      });
+
+      // Metric tabs
+      document.querySelectorAll(".metric-tab").forEach(button => {
+        button.addEventListener("click", () => {
+          state.metric = button.dataset.metric;
+          renderSummary();
+        });
+      });
+
+      document.getElementById("transactionSearch").addEventListener("input", renderTransactions);
+
+      // Load both tabs independently so one can still work if the other has a data issue.
+      fetchSheet("AI")
+        .then(rows => {
+          parseBudget(rows);
+          renderSummary();
+          document.getElementById("summaryLoading").hidden = true;
+          document.getElementById("summaryContent").hidden = false;
+        })
+        .catch(error => showError("summary", error));
+
+      fetchSheet("Expenses")
+        .then(rows => {
+          parseTransactions(rows);
+          renderTransactions();
+          document.getElementById("transactionsLoading").hidden = true;
+          document.getElementById("transactionsContent").hidden = false;
+        })
+        .catch(error => showError("transactions", error));
+    }
+
+    init();
+  </script>
+</body>
+</html>
